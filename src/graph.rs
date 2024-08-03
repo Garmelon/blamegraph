@@ -10,7 +10,7 @@ use std::{
 
 use graph::Graph;
 use ignore::gitignore::Gitignore;
-use jiff::tz::TimeZone;
+use jiff::{tz::TimeZone, Timestamp};
 use lru::LruCache;
 use series::Series;
 use unicode_width::UnicodeWidthStr;
@@ -32,6 +32,10 @@ fn count_authors(
     blametree: BlameTree,
     use_email: bool,
 ) -> anyhow::Result<HashMap<String, u64>> {
+    // https://leanprover-community.github.io/mathlib-port-status/
+    // 2023-07-16
+    let port_complete = Timestamp::new(1689458400, 0).unwrap();
+
     let mut count = HashMap::<String, u64>::new();
     for blame_id in blametree.blames {
         if ignore
@@ -52,6 +56,11 @@ fn count_authors(
         let blame = data.load_blame_cached(&blame_id)?;
         for (hash, amount) in blame.lines_by_commit {
             let info = data.load_commit_cached(hash.clone())?;
+
+            if info.committer_time < port_complete {
+                continue;
+            }
+
             let author = if use_email {
                 &info.author_mail
             } else {
@@ -102,10 +111,18 @@ pub fn graph_authors(
     let mut commits = common::load_commits(data, log)?;
     common::order_for_equidistance(&tz, &mut commits);
 
+    // https://leanprover-community.github.io/mathlib-port-status/
+    // 2023-07-16
+    let port_complete = Timestamp::new(1689458400, 0).unwrap();
+
     let pb = progress::counting_bar("Loading blames", commits.len());
     let mut cache = LruCache::new(10000.try_into().unwrap());
     let mut counts = vec![];
     for commit in commits {
+        if commit.committer_time < port_complete {
+            continue;
+        }
+
         let blametree = data.load_blametree_cached(commit.hash.clone())?;
         let Ok(count) = count_authors(data, &mut cache, &ignore, &authors, blametree, use_email)
         else {
@@ -185,6 +202,10 @@ fn count_years(
     tz: &TimeZone,
     blametree: BlameTree,
 ) -> anyhow::Result<HashMap<i16, u64>> {
+    // https://leanprover-community.github.io/mathlib-port-status/
+    // 2023-07-16
+    let port_complete = Timestamp::new(1689458400, 0).unwrap();
+
     let mut count = HashMap::<i16, u64>::new();
     for blame_id in blametree.blames {
         if ignore
@@ -205,6 +226,11 @@ fn count_years(
         let blame = data.load_blame_cached(&blame_id)?;
         for (hash, amount) in blame.lines_by_commit {
             let info = data.load_commit_cached(hash.clone())?;
+
+            if info.committer_time < port_complete {
+                continue;
+            }
+
             let year = tz.to_datetime(info.author_time).year();
             *count.entry(year).or_default() += amount;
             *cached_count.entry(year).or_default() += amount;
@@ -245,10 +271,18 @@ pub fn graph_years(data: &mut Data, outfile: &Path, format: OutFormat) -> anyhow
     let mut commits = common::load_commits(data, log)?;
     common::order_for_equidistance(&tz, &mut commits);
 
+    // https://leanprover-community.github.io/mathlib-port-status/
+    // 2023-07-16
+    let port_complete = Timestamp::new(1689458400, 0).unwrap();
+
     let pb = progress::counting_bar("Loading blames", commits.len());
     let mut cache = LruCache::new(10000.try_into().unwrap());
     let mut counts = vec![];
     for commit in commits {
+        if commit.committer_time < port_complete {
+            continue;
+        }
+
         let blametree = data.load_blametree_cached(commit.hash.clone())?;
         let Ok(count) = count_years(data, &mut cache, &ignore, &tz, blametree) else {
             break;
