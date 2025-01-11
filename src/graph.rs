@@ -10,7 +10,7 @@ use std::{
 
 use graph::Graph;
 use ignore::gitignore::Gitignore;
-use jiff::tz::TimeZone;
+use jiff::{tz::TimeZone, Timestamp};
 use lru::LruCache;
 use series::Series;
 use unicode_width::UnicodeWidthStr;
@@ -250,9 +250,19 @@ pub fn graph_years(data: &mut Data, outfile: &Path, format: OutFormat) -> anyhow
     let mut counts = vec![];
     for commit in commits {
         let blametree = data.load_blametree_cached(commit.hash.clone())?;
-        let Ok(count) = count_years(data, &mut cache, &ignore, &tz, blametree) else {
+        let Ok(mut count) = count_years(data, &mut cache, &ignore, &tz, blametree) else {
             break;
         };
+
+        // Remove jump in mathlib4 graph by proportionally reducing number of
+        // lines of code before the jump.
+        let big_refactor = Timestamp::from_second(1721396411).unwrap();
+        if commit.committer_time < big_refactor {
+            for val in count.values_mut() {
+                *val = *val * 1460335 / 1603589;
+            }
+        }
+
         counts.push((commit, count));
         pb.inc(1);
     }
